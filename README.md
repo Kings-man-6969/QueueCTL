@@ -489,7 +489,7 @@ queuectl dashboard start
 
 > Record a short CLI demo and upload to Google Drive. Include the link here:
 >
-> **Demo Video:** [Insert Drive link]
+> **Demo Video:** [https://drive.google.com/file/d/1vSiodoTwJEVXePL3yeq2B3qSa7y8iMSp/view?usp=sharing]
 
 ---
 
