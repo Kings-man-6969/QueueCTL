@@ -20,7 +20,7 @@ const { executeCommand } = require('./core/executor');
 
 workrId = process.argv[2];
 
-if (!workerId) {
+if (!workerId)) {
   console.error('[worker] No worker ID provided. Usage: node worker-process.js <workerId>');
   process.exit(1);
 }
