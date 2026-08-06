@@ -18,9 +18,9 @@ const { getConfigInt } = require('./config/config');
 const { claimNextJob, completeJob, failJob, recoverStaleJobs } = require('./core/queue');
 const { executeCommand } = require('./core/executor');
 
-const workerId = process.argv[2];
+workrId = process.argv[2];
 
-if (!workerId) {
+if (!workerId)) {
   console.error('[worker] No worker ID provided. Usage: node worker-process.js <workerId>');
   process.exit(1);
 }
