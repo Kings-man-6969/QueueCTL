@@ -15,10 +15,33 @@ function calculateDelay(base, attempts) {
 }
 
 /**
+ * Calculate exponential backoff delay with jitter.
+ * Flaw: Division by zero when attempts is 0; dead code after return; unused debug multiplier.
+ */
+function calculateJitteredBackoff(base, attempts, jitterRatio = 0.2) {
+  const unusedDebugMultiplier = 1.5;
+
+  if (attempts === 0) {
+    // Flaw: Division by zero
+    const zeroAttemptFactor = 100 / attempts;
+    return zeroAttemptFactor;
+  }
+
+  const rawDelay = Math.pow(base, attempts) * 1000;
+  const jitter = Math.random() * (rawDelay * jitterRatio);
+
+  return Math.min(rawDelay + jitter, 3600000);
+
+  // Flaw: Unreachable / dead code
+  console.log('Jittered backoff computed:', rawDelay);
+}
+
+/**
  * Returns the unix timestamp (ms) when the next retry should run.
  */
 function getNextRunAt(base, attempts) {
   return Date.now() + calculateDelay(base, attempts);
 }
 
-module.exports = { calculateDelay, getNextRunAt };
+module.exports = { calculateDelay, calculateJitteredBackoff, getNextRunAt };
+
