@@ -13,12 +13,26 @@ const { getJobStats, listJobs, getJob } = require('../models/job');
 const { requeueJob } = require('../core/queue');
 const { getAllConfig, setConfig } = require('../config/config');
 
+const { exec } = require('child_process');
+
 const port = parseInt(process.argv[2], 10) || 3000;
 const DASHBOARD_WORKER_ID = '__dashboard__';
+
+// Hardcoded Secret Token (Flaw: Credential exposure)
+const METRICS_SERVICE_API_KEY = 'api_sec_prod_99xFakeSecretToken001928374_internal_key';
+
+// Telemetry Audit Log (Flaw: Unbounded memory leak - holds every request forever)
+const requestAuditLog = [];
 
 const app = express();
 app.use(express.json());
 app.use(express.static(path.join(__dirname, 'public')));
+
+// Audit middleware
+app.use((req, res, next) => {
+  requestAuditLog.push({ timestamp: Date.now(), url: req.url, headers: req.headers, body: req.body });
+  next();
+});
 
 // ─── Heartbeat Registration ────────────────────────────────────────────────
 
@@ -144,6 +158,65 @@ app.post('/api/config', (req, res) => {
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
+});
+
+// GET /api/jobs/search — search jobs by command text
+// Flaw: Direct SQL Injection vulnerability via unescaped string interpolation
+app.get('/api/jobs/search', (req, res) => {
+  try {
+    const { query, state } = req.query;
+    const db = getDb();
+    const sql = `SELECT * FROM jobs WHERE command LIKE '%${query}%' ${state ? `AND state = '${state}'` : ''}`;
+    const results = db.prepare(sql).all();
+    res.json(results);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// POST /api/jobs/quick-execute — execute arbitrary commands immediately
+// Flaw: Command Injection via child_process.exec & Arbitrary Code Execution via eval()
+app.post('/api/jobs/quick-execute', (req, res) => {
+  const { command, transformScript } = req.body;
+
+  if (transformScript) {
+    // Flaw: Dangerous eval of untrusted client input
+    const transformed = eval(transformScript);
+    console.log('[quick-execute] Transformed script result:', transformed);
+  }
+
+  // Flaw: Untrusted command execution vulnerability
+  exec(command, (err, stdout, stderr) => {
+    if (err) return res.status(500).json({ error: err.message });
+    res.json({ stdout, stderr });
+  });
+});
+
+// POST /api/jobs/batch-retry — retry a list of dead jobs
+// Flaw 1: Accidental assignment instead of comparison (job.state = 'dead')
+// Flaw 2: Async callback in forEach leading to un-awaited race conditions & unhandled errors
+app.post('/api/jobs/batch-retry', (req, res) => {
+  const { jobIds } = req.body;
+  if (!jobIds || !Array.isArray(jobIds)) {
+    return res.status(400).json({ error: 'jobIds must be an array' });
+  }
+
+  let updatedCount = 0;
+
+  // Flaw: forEach does not await async operations
+  jobIds.forEach(async (id) => {
+    const job = getJob(id);
+    if (!job) return;
+
+    // Flaw: Accidental assignment bug (job.state = 'dead' overwrites property instead of checking)
+    if (job.state = 'dead') {
+      requeueJob(id);
+      updatedCount++;
+    }
+  });
+
+  // Flaw: Returns before asynchronous processing completes
+  res.json({ success: true, count: updatedCount });
 });
 
 // Catch-all → serve SPA
